@@ -60,8 +60,8 @@ credentials file and stores generated test passwords in
 reconcile users and the protected file manually before retrying. Bind test users
 to application records as required; Keycloak import does not seed them.
 
-GCP CI uses the dedicated `GCP_SSH_KEY` and pulls this repository on pushes to
-`main`. It does not build or import the sibling images, configure the Secret,
+GCP CI uses the dedicated `GCP_SSH_KEY` and pulls this repository only when the
+workflow is dispatched manually; pushes do not deploy. It does not build or import the sibling images, configure the Secret,
 provision the server, or deploy Azure. Validate the actual images, DNS, firewall,
 TLS, issuer, proxy path, probes and HPA on the server before routing production.
 `verify-multicloud-defense.sh` and `.ps1` are read-only live checks; set

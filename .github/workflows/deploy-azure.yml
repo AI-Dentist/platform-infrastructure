@@ -1,8 +1,6 @@
 name: Deploy Azure edge and gateway
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 concurrency:

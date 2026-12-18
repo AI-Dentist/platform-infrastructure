@@ -1,8 +1,6 @@
 name: Deploy AWS edge
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 concurrency:
