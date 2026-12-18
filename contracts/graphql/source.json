@@ -10,7 +10,7 @@
   "references": {
     "introspection": {
       "source": "docs/graphql/introspection.json",
-      "sha256": "44b752ec16feffd3f6d62d870b81f301fae255ad92227237e436168aca31e42a",
+      "sha256": "dc7c93ca3b349fe0e5f1bc278852671e5e94f4aacd31d1d636371f402ae6f2a0",
       "url": "https://raw.githubusercontent.com/AI-Dentist/ms-erp/697cb4d5fe6e6b1d655c32c07d6d4f6e0a050484/docs/graphql/introspection.json"
     }
   },

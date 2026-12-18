@@ -1,11 +1,12 @@
 # Contrato efectivo GraphQL del ERP
 
-El contrato MS1 replica los artefactos canónicos de la **revisión local verificada**
-`9d6066259a625f9097b06cd42b15194a8004c547` de ms-erp, que añade la identidad del
-usuario ERP y conserva la identidad odontológica. **Esta revisión no fue publicada**:
-no implica push, incorporación a main, release ni despliegue. La última revisión
-publicada de referencia es
-[587ba426bd684e37f85b0adaf05db4adc8ae8fd2](https://github.com/AI-Dentist/ms-erp/tree/587ba426bd684e37f85b0adaf05db4adc8ae8fd2).
+El contrato MS1 corresponde a la revisión de ms-erp fijada en [source.json](source.json):
+[697cb4d5fe6e6b1d655c32c07d6d4f6e0a050484](https://github.com/AI-Dentist/ms-erp/tree/697cb4d5fe6e6b1d655c32c07d6d4f6e0a050484).
+No sigue automáticamente los cambios de `main`.
+
+Al verificar los artefactos, el manifiesto registró `verified-local-unpublished` y el ancestro publicado
+[a35aee86ef7d2ebedc70bba09e93496a63af469c](https://github.com/AI-Dentist/ms-erp/tree/a35aee86ef7d2ebedc70bba09e93496a63af469c).
+La revisión fijada ya forma parte de `main` en `e3ab558`. Eso no acredita un despliegue.
 No modifica los contratos MS2/MS3.
 
 ## Fuente y verificación
@@ -14,12 +15,11 @@ No modifica los contratos MS2/MS3.
 |---|---|
 | `ms1-erp.graphql` | `docs/graphql/schema.graphqls` |
 | Referencia en `source.json` | `docs/graphql/introspection.json` completo, URL fijada a commit y SHA-256; no se duplica el JSON generado |
-| `source.json` | Revisión, disponibilidad local/no publicada, último ancestro publicado y SHA-256 de los artefactos |
+| `source.json` | Revisión y SHA-256 de los artefactos; disponibilidad y ancestro publicado al verificar el contrato |
 | `examples.json` | Cuatro operaciones reales y variables ficticias |
 
-La URL inmutable de introspección identifica la revisión; puede no estar disponible
-remotamente hasta una publicación autorizada. `availability: verified-local-unpublished`
-no promete una descarga exitosa. Los hashes corresponden a los blobs Git canónicos,
+La URL de introspección identifica la revisión. El acceso remoto depende de los
+permisos del repositorio. Los hashes corresponden a los blobs Git canónicos,
 no a una copia de trabajo con finales de línea diferentes. La introspección completa
 se mantiene en el backend: no se agrega otra copia generada aquí.
 
@@ -29,8 +29,16 @@ Ejecutar desde la raíz, sin servicios ni instalaciones:
 python -B -m unittest discover -s scripts/tests -p test_graphql_contract.py -v
 ```
 
-Las comprobaciones verifican la integridad del SDL completo y de la referencia
-versionada a la introspección canónica, las referencias de todos los tipos,
+Las pruebas verifican el hash del SDL local y los metadatos de la introspección,
+pero no descargan ni vuelven a calcular el hash del JSON. Para cotejarlo con los
+bytes originales desde un clon de `ms-erp`, ejecutar en Bash:
+
+```bash
+git cat-file blob 697cb4d5fe6e6b1d655c32c07d6d4f6e0a050484:docs/graphql/introspection.json | sha256sum
+```
+
+Comparar el resultado con `references.introspection.sha256` en `source.json`.
+Las pruebas también comprueban las referencias de todos los tipos,
 operaciones, argumentos, selección de campos e inputs de los ejemplos contra el
 SDL. El lector estructural admite la sintaxis de este release y rechaza la que
 no conoce; no pretende reemplazar un parser GraphQL general. La introspección

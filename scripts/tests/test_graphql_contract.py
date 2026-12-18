@@ -206,11 +206,12 @@ class IntrospectionReferenceTest(unittest.TestCase):
         reference = source['references']['introspection']
         self.assertEqual(reference['source'], 'docs/graphql/introspection.json')
         self.assertEqual(reference['sha256'],
-                         '44b752ec16feffd3f6d62d870b81f301fae255ad92227237e436168aca31e42a')
+                         'dc7c93ca3b349fe0e5f1bc278852671e5e94f4aacd31d1d636371f402ae6f2a0')
         self.assertEqual(source['availability'], 'verified-local-unpublished')
         self.assertEqual(source['publishedAncestor'],
                          'a35aee86ef7d2ebedc70bba09e93496a63af469c')
-        self.assertIn('/' + source['commit'] + '/', reference['url'])
+        self.assertEqual(reference['url'],
+                         f"https://raw.githubusercontent.com/AI-Dentist/ms-erp/{source['commit']}/{reference['source']}")
         self.assertFalse((CONTRACT / 'ms1-erp.introspection.json').exists())
 
 
