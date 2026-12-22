@@ -45,7 +45,7 @@ services:
   n8n-import:
     image: docker.n8n.io/n8nio/n8n:2.47.2
     entrypoint: /bin/sh
-    command: -c 'if [ ! -f /home/node/.n8n/.multicanal-imported ]; then n8n import:workflow --input=/workflow/n8n-workflow-multicanal.json && touch /home/node/.n8n/.multicanal-imported; fi'
+    command: -c 'if [ ! -f /home/node/.n8n/.multicanal-imported ]; then n8n import:workflow --input=/workflow/n8n-workflow-multicanal.json || exit; touch /home/node/.n8n/.multicanal-imported || exit; fi; if [ ! -f /home/node/.n8n/.supervisor-telegram-imported ]; then n8n import:workflow --input=/workflow/supervisor-telegram.json || exit; touch /home/node/.n8n/.supervisor-telegram-imported || exit; fi'
     environment:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY}
     volumes:
@@ -72,6 +72,7 @@ services:
       META_ACCESS_TOKEN: ${META_ACCESS_TOKEN:-}
       CHAT_ID: ${CHAT_ID:-}
       GMAIL_FROM_ADDRESS: ${GMAIL_FROM_ADDRESS:-}
+      ERP_SUPERVISOR_TELEGRAM_CHAT_ID: ${ERP_SUPERVISOR_TELEGRAM_CHAT_ID:-}
     volumes:
       - n8n_data:/home/node/.n8n
 volumes:

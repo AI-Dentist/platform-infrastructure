@@ -1,6 +1,9 @@
 """Static checks for the Azure-to-GCP clinical gateway."""
 import json
 import re
+import shlex
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -29,6 +32,72 @@ class GcpArtifactsTest(unittest.TestCase):
             ports = re.findall(r'^      - "([^\"]+)"', block, re.M)
             self.assertEqual(ports, [binding])
         self.assertNotIn('6443:', text)
+
+    def test_supervisor_telegram_workflow_import_and_env(self):
+        text = (ROOT / 'deploy/gcp/compose.yml').read_text(encoding='utf-8')
+        workflow_path = ROOT / 'automation/n8n/workflows/supervisor-telegram.json'
+        self.assertTrue(workflow_path.exists(), 'supervisor-telegram.json is missing')
+        workflow = json.loads(workflow_path.read_text(encoding='utf-8'))
+        self.assertIs(workflow['active'], False)
+        import_block = text.split('  n8n-import:\n', 1)[1].split('\n  n8n:\n', 1)[0]
+        self.assertIn('.multicanal-imported', import_block)
+        self.assertIn('.supervisor-telegram-imported', import_block)
+        self.assertIn('/workflow/supervisor-telegram.json', import_block)
+        n8n_block = text.split('\n  n8n:\n', 1)[1].split('\nvolumes:\n', 1)[0]
+        self.assertIn('ERP_SUPERVISOR_TELEGRAM_CHAT_ID: ${ERP_SUPERVISOR_TELEGRAM_CHAT_ID:-}', n8n_block)
+        self.assertNotIn('ERP_SUPERVISOR_WEBHOOK_SECRET:', n8n_block)
+        self.assertNotIn('SUPERVISOR_CHAT_ID:', n8n_block)
+        self.assertIn('N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"', n8n_block)  # Existing multichannel setting.
+        self.assertNotRegex(text, r'\b\d{8,10}:[A-Za-z0-9_-]{30,}\b')
+
+    def test_importer_stops_and_resumes_at_the_failed_step(self):
+        text = (ROOT / 'deploy/gcp/compose.yml').read_text(encoding='utf-8')
+        block = text.split('  n8n-import:\n', 1)[1].split('\n  n8n:\n', 1)[0]
+        command = re.search(r'^    command: (.+)$', block, re.M)[1]
+        # Execute the Compose shell body with synthetic paths and local command stubs only.
+        command = command.replace('/home/node/.n8n/', './').replace('/workflow/', './')
+        flag, script = shlex.split(command)
+        self.assertEqual(flag, '-c')
+        self.assertNotIn('/home/', script)
+        self.assertNotIn('/workflow/', script)
+        stub = '''
+            n8n() {
+                [ "$1" = import:workflow ] || return 99
+                input=${2#--input=./}
+                printf '%s\\n' "$input" >> calls
+                if [ "$input" = "$import_failure" ]; then return 17; fi
+            }
+            touch() {
+                if [ "$1" = "$marker_failure" ]; then return 23; fi
+                : > "$1"
+            }
+        '''
+        first, second = 'n8n-workflow-multicanal.json', 'supervisor-telegram.json'
+        first_marker, second_marker = '.multicanal-imported', '.supervisor-telegram-imported'
+        for failed_import, failed_marker, expected_status, attempted, saved in (
+            (first, '', 17, [first], []),
+            (second, '', 17, [first, second], [first_marker]),
+            ('', './' + first_marker, 23, [first], []),
+            ('', './' + second_marker, 23, [first, second], [first_marker]),
+        ):
+            with self.subTest(failed_import=failed_import, failed_marker=failed_marker), \
+                 tempfile.TemporaryDirectory() as scratch:
+                root = Path(scratch)
+
+                def verify(import_failure, marker_failure, status, calls, markers):
+                    proc = subprocess.run(['sh', flag, 'import_failure=$1; marker_failure=$2;\n' + stub + script,
+                                           'importer', import_failure, marker_failure],
+                                          cwd=root, capture_output=True, timeout=15)
+                    log = root / 'calls'
+                    self.assertEqual((proc.returncode, proc.stdout, proc.stderr,
+                                      log.read_text().splitlines() if log.exists() else [],
+                                      sorted(p.name for p in root.glob('.*-imported'))),
+                                     (status, b'', b'', calls, markers))
+
+                verify(failed_import, failed_marker, expected_status, attempted, saved)
+                resumed = attempted + ([second] if saved else [first, second])
+                verify('', '', 0, resumed, [first_marker, second_marker])
+                verify('', '', 0, resumed, [first_marker, second_marker])
 
     def test_realm_contract(self):
         realm = json.loads((ROOT / 'identity/keycloak/dental-erp-realm.json').read_text())

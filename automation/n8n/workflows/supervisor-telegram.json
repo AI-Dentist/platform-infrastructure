@@ -1,0 +1,39 @@
+{
+  "name": "ERP supervisor — internal Telegram alerts",
+  "active": false,
+  "nodes": [
+    {
+      "id": "supervisor-webhook", "name": "Webhook", "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2, "position": [0, 0], "webhookId": "erp-supervisor-alert",
+      "parameters": {"httpMethod": "POST", "path": "erp-supervisor-alert", "responseMode": "responseNode", "authentication": "headerAuth", "options": {}},
+      "credentials": {"httpHeaderAuth": {"id": "configure-supervisor-header", "name": "ERP Supervisor Webhook Header"}}
+    },
+    {
+      "id": "supervisor-validate", "name": "Validate aggregate facts", "type": "n8n-nodes-base.code",
+      "typeVersion": 2, "position": [240, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json.body;\nconst invalid = () => { throw new Error('Invalid supervisor notification'); };\nconst keys = (o, list) => o && typeof o === 'object' && Object.keys(o).length === list.length && list.every(k => Object.hasOwn(o, k));\nconst matches = (s, re) => typeof s === 'string' && re.test(s);\nconst date = s => matches(s, /^\\d{4}-\\d{2}-\\d{2}$(?![\\s\\S])/) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;\nconst count = s => matches(s, /^[1-9]\\d{0,18}$(?![\\s\\S])/) && BigInt(s) <= 9223372036854775807n;\nconst money = s => matches(s, /^(0|[1-9]\\d{0,29})\\.\\d{2}$(?![\\s\\S])/);\nif (!keys(body, ['event', 'eventId', 'evaluatedAt', 'facts']) || body.event !== 'supervisor.alert.detected.v1' ||\n    !matches(body.eventId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\\s\\S])/) ||\n    !matches(body.evaluatedAt, /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$(?![\\s\\S])/) || !date(body.evaluatedAt.slice(0, 10)) ||\n    !Number.isFinite(Date.parse(body.evaluatedAt)) || !Array.isArray(body.facts) || body.facts.length < 1 || body.facts.length > 3) invalid();\nconst seen = new Set();\nconst lines = body.facts.map(f => {\n  if (!f || seen.has(f.signal)) invalid();\n  seen.add(f.signal);\n  switch (f.signal) {\n    case 'OVERDUE_DEBT':\n      if (!keys(f, ['signal', 'cutoff', 'count', 'amountBs']) || !date(f.cutoff) || !count(f.count) || !money(f.amountBs)) invalid();\n      return `Cartera vencida al ${f.cutoff}: ${f.count} cuotas por Bs ${f.amountBs}.`;\n    case 'FALLING_INCOME':\n      if (!keys(f, ['signal', 'baselineStart', 'currentStart', 'endExclusive', 'currentBs', 'baselineBs']) ||\n          ![f.baselineStart, f.currentStart, f.endExclusive].every(date) || !(f.baselineStart < f.currentStart && f.currentStart < f.endExclusive) ||\n          !money(f.currentBs) || !money(f.baselineBs) || BigInt(f.currentBs.replace('.', '')) >= BigInt(f.baselineBs.replace('.', ''))) invalid();\n      return `Ingresos: Bs ${f.baselineBs} [${f.baselineStart}, ${f.currentStart}) → Bs ${f.currentBs} [${f.currentStart}, ${f.endExclusive}).`;\n    case 'STOCK_SHORTAGE':\n      if (!keys(f, ['signal', 'count']) || !count(f.count)) invalid();\n      return `Inventario: ${f.count} tipos de insumo en el mínimo o por debajo.`;\n    default: invalid();\n  }\n});\nreturn [{json: {text: ['Alerta de supervisión ERP', ...lines, `Evento ${body.eventId}`].join('\\n')}}];"
+      }
+    },
+    {
+      "id": "supervisor-accept", "name": "Accept webhook", "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4, "position": [480, 0],
+      "parameters": {"respondWith": "json", "responseBody": "{\"status\":\"accepted\"}", "options": {"responseCode": 202}}
+    },
+    {
+      "id": "supervisor-telegram", "name": "Internal Telegram", "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2, "position": [720, 0], "retryOnFail": false,
+      "parameters": {"resource": "message", "operation": "sendMessage", "chatId": "={{ $env.ERP_SUPERVISOR_TELEGRAM_CHAT_ID }}", "text": "={{ $('Validate aggregate facts').first().json.text }}", "additionalFields": {}},
+      "credentials": {"telegramApi": {"id": "configure-supervisor-bot", "name": "ERP Supervisor Telegram Bot"}}
+    }
+  ],
+  "connections": {
+    "Webhook": {"main": [[{"node": "Validate aggregate facts", "type": "main", "index": 0}]]},
+    "Validate aggregate facts": {"main": [[{"node": "Accept webhook", "type": "main", "index": 0}]]},
+    "Accept webhook": {"main": [[{"node": "Internal Telegram", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1", "saveDataSuccessExecution": "none", "saveDataErrorExecution": "none", "saveManualExecutions": false, "saveExecutionProgress": false},
+  "pinData": {},
+  "tags": []
+}
