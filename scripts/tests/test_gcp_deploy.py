@@ -43,8 +43,21 @@ class GcpArtifactsTest(unittest.TestCase):
             self.assertNotIn('*', ''.join(client['redirectUris'] + client['webOrigins']))
         self.assertEqual(clients['mf-erp']['redirectUris'], ['https://20-83-242-208.sslip.io/auth/callback'])
         self.assertEqual(clients['dental-mobile']['redirectUris'], ['dentalmobile://auth'])
-        audiences = {m['config']['included.custom.audience'] for m in clients['mf-erp']['protocolMappers']}
-        self.assertEqual(audiences, {'ms-erp', 'ms2-clinico-ia', 'ms3-agenda-stock'})
+        for cid in ('mf-erp', 'dental-mobile'):
+            audiences = {
+                m['config']['included.custom.audience']
+                for m in clients[cid]['protocolMappers']
+                if m['protocolMapper'] == 'oidc-audience-mapper'
+            }
+            self.assertEqual(audiences, {'ms-erp', 'ms2-clinico-ia', 'ms3-agenda-stock'})
+            attr_mappers = [
+                m for m in clients[cid]['protocolMappers']
+                if m['protocolMapper'] == 'oidc-usermodel-attribute-mapper'
+                and m['config'].get('claim.name') == 'paciente_id'
+            ]
+            self.assertEqual(len(attr_mappers), 1)
+            self.assertEqual(attr_mappers[0]['config']['user.attribute'], 'paciente_id')
+            self.assertEqual(attr_mappers[0]['config']['access.token.claim'], 'true')
 
     def test_k3s_edge_and_issuer(self):
         manifests = '\n'.join(p.read_text() for p in (ROOT / 'k8s').glob('*.yml'))
